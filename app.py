@@ -1,5 +1,5 @@
 """
-SmartAccount - Asisten Jurnal Otomatis
+SmartAccount - Asisten Jurnal Otomatis 
 =========================================================
 Alur:
     Masuk/Daftar -> Input transaksi -> AI menyusun draf jurnal -> Python memvalidasi
@@ -45,12 +45,13 @@ MENU = [
     "📚 Buku Besar",
     "⚖️ Neraca Saldo",
     "📑 Laporan Keuangan",
+    "📈 Analisis Keuangan",
     "🗂️ Kelola Akun",
     "💾 Cadangan & Ekspor",
 ]
-M_DASHBOARD, M_INPUT, M_JURNAL, M_BB, M_NS, M_LAP, M_AKUN, M_CADANGAN = MENU
+M_DASHBOARD, M_INPUT, M_JURNAL, M_BB, M_NS, M_LAP, M_ANALISIS, M_AKUN, M_CADANGAN = MENU
 
-HIJAU = ["#047857", "#10b981", "#34d399", "#6ee7b7", "#a7f3d0", "#065f46"]
+HIJAU = ["#047857", "#34D399", "#065F46", "#6EE7B7", "#10B981", "#A7F3D0"]
 FONT_GRAFIK = "Plus Jakarta Sans, Inter, sans-serif"
 
 # ---------------------------------------------------------------------------
@@ -61,15 +62,17 @@ CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 :root{
   --font:'Plus Jakarta Sans','Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
-  --hijau:#059669; --hijau-tua:#065f46; --hijau-muda:#ecfdf5;
-  --garis:#cdeedd; --teks:#0f2a1d; --abu:#55675d;
+  --hijau:#047857; --hijau-tua:#065F46; --hijau-muda:#ECFDF5; --sage:#A7F3D0; --mint:#6EE7B7;
+  --garis:#CFE6DA; --teks:#10261E; --abu:#4B6358;
 }
 
 /* ===== Font: Plus Jakarta Sans di seluruh aplikasi (ikon Material dikecualikan) ===== */
 html, body, .stApp,
 .stApp *:not([data-testid="stIconMaterial"]):not([class*="material" i]){font-family:var(--font) !important;}
 
-.stApp{background:#f6fbf8;color:var(--teks);}
+.stApp{background:#F4FAF7;color:var(--teks);}
+.stApp a{color:var(--hijau);}
+::selection{background:var(--sage);color:var(--teks);}
 .block-container{padding-top:3.4rem;padding-bottom:3rem;max-width:1320px;}
 [data-testid="stHeader"]{background:transparent;}
 footer{visibility:hidden;}
@@ -117,8 +120,8 @@ button[data-baseweb="tab"][aria-selected="true"]{color:var(--hijau-tua);}
   overflow-x:auto;scrollbar-width:thin;}
 .st-key-topbar [data-testid="stColumn"],.st-key-topbar [data-testid="column"]{
   flex:1 1 auto !important;width:auto !important;min-width:max-content !important;}
-.st-key-topbar .stButton>button{width:100%;white-space:nowrap;padding:.35rem .7rem;min-height:2.3rem;}
-.st-key-topbar .stButton>button p{font-size:.86rem;white-space:nowrap;}
+.st-key-topbar .stButton>button{width:100%;white-space:nowrap;padding:.35rem .55rem;min-height:2.3rem;}
+.st-key-topbar .stButton>button p{font-size:.82rem;white-space:nowrap;}
 .st-key-btn_keluar{display:flex;justify-content:flex-end;}
 .st-key-btn_keluar .stButton>button{width:auto;}
 .topbrand{font-size:1.3rem;font-weight:800;color:var(--hijau-tua);letter-spacing:-0.02em;white-space:nowrap;line-height:1.2;}
@@ -151,6 +154,16 @@ button[data-baseweb="tab"][aria-selected="true"]{color:var(--hijau-tua);}
 .cek.warn{border-left-color:#d97706;background:#fffbeb;border-color:#fde68a;}
 .cek.bad{border-left-color:#dc2626;background:#fef2f2;border-color:#fecaca;}
 .cek.info{border-left-color:#6b7f74;}
+.rasio{background:#fff;border:1px solid var(--garis);border-radius:14px;padding:1rem 1.15rem;min-height:11.5rem;margin-bottom:.8rem;}
+.rasio .nama{font-size:.82rem;font-weight:600;color:var(--abu);}
+.rasio .nilai{font-size:1.75rem;font-weight:800;color:var(--hijau-tua);letter-spacing:-0.02em;
+  font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;margin:.15rem 0 .45rem;}
+.rasio .rumus{font-size:.78rem;color:var(--abu);margin-top:.45rem;line-height:1.45;}
+.badge{display:inline-block;padding:.12rem .65rem;border-radius:999px;font-size:.74rem;font-weight:700;}
+.badge.baik{background:#D1FAE5;color:#065F46;}
+.badge.cukup{background:#FEF3C7;color:#92400E;}
+.badge.perhatian{background:#FEE2E2;color:#991B1B;}
+.badge.na{background:#E4EEE8;color:#4B6358;}
 </style>
 """
 
@@ -292,6 +305,26 @@ def hitung_pemeriksaan(js, cjs):
 @st.cache_data(show_spinner=False)
 def buat_excel(js, cjs):
     return ak.ke_excel(json.loads(js), _peta(cjs))
+
+
+@st.cache_data(show_spinner=False)
+def hitung_analisis(js, cjs):
+    return ak.analisis_keuangan(json.loads(js), _peta(cjs))
+
+
+@st.cache_data(show_spinner=False)
+def hitung_mutasi(js, cjs):
+    return ak.mutasi_per_akun(json.loads(js), _peta(cjs))
+
+
+@st.cache_data(show_spinner=False)
+def hitung_tren(js, cjs, frekuensi):
+    return ak.tren_periode(json.loads(js), _peta(cjs), frekuensi)
+
+
+@st.cache_data(show_spinner=False)
+def hitung_narasi(js, cjs):
+    return ak.narasi_analisis(json.loads(js), _peta(cjs))
 
 
 # ---------------------------------------------------------------------------
@@ -613,14 +646,14 @@ def grafik_laba_rugi(lap):
     })
     fig = px.bar(
         df, x="Pos", y="Jumlah", color="Pos", text_auto=".3s", title="Ringkasan laba rugi",
-        color_discrete_map={"Pendapatan": "#34d399", "Beban": "#9ca3af", "Laba (Rugi) Bersih": "#047857"},
+        color_discrete_map={"Pendapatan": "#34D399", "Beban": "#7C8F86", "Laba (Rugi) Bersih": "#047857"},
     )
     fig.update_layout(
         showlegend=False, plot_bgcolor="white", paper_bgcolor="white",
-        margin=dict(l=10, r=10, t=50, b=10), font=dict(family=FONT_GRAFIK, color="#0f2a1d"),
+        margin=dict(l=10, r=10, t=50, b=10), font=dict(family=FONT_GRAFIK, color="#10261E"),
     )
     fig.update_xaxes(title=None)
-    fig.update_yaxes(gridcolor="#e3f4ea", title=None)
+    fig.update_yaxes(gridcolor="#E1EFE7", title=None)
     return fig
 
 
@@ -630,7 +663,7 @@ def grafik_aset(lap):
     if df.empty:
         return None
     fig = px.pie(df, names="Akun", values="Saldo", hole=0.55, title="Komposisi aset", color_discrete_sequence=HIJAU)
-    fig.update_layout(paper_bgcolor="white", margin=dict(l=10, r=10, t=50, b=10), font=dict(family=FONT_GRAFIK, color="#0f2a1d"))
+    fig.update_layout(paper_bgcolor="white", margin=dict(l=10, r=10, t=50, b=10), font=dict(family=FONT_GRAFIK, color="#10261E"))
     return fig
 
 
@@ -689,10 +722,11 @@ def halaman_dashboard(U):
     n2.metric("Laba (rugi) bersih", ak.rp(lap["laba_bersih"]))
     n3.metric("Ekuitas akhir", ak.rp(lap["ekuitas_akhir"]))
 
-    b1, b2, b3, _ = st.columns([1.2, 1, 1.2, 2])
+    b1, b2, b3, b4, _ = st.columns([1.3, 1, 1.2, 1.3, 1.2])
     b1.button("✍️ Input transaksi baru", on_click=pindah, args=(M_INPUT,), type="primary", key="d_input")
     b2.button("📒 Lihat jurnal", on_click=pindah, args=(M_JURNAL,), key="d_jurnal")
     b3.button("📑 Buka laporan", on_click=pindah, args=(M_LAP,), key="d_lap")
+    b4.button("📈 Lihat analisis", on_click=pindah, args=(M_ANALISIS,), key="d_analisis")
 
     # Kesehatan pembukuan (ringkas)
     masalah = [(lv, tx) for lv, tx in daftar_cek(cek) if lv in ("bad", "warn")]
@@ -1169,6 +1203,162 @@ def halaman_laporan(U):
 
 
 # ---------------------------------------------------------------------------
+# HALAMAN: ANALISIS KEUANGAN (rasio, komposisi & tren, diagnostik & narasi)
+# ---------------------------------------------------------------------------
+def tata_grafik(fig, judul=None, tinggi=380):
+    fig.update_layout(
+        title=judul, plot_bgcolor="white", paper_bgcolor="white", height=tinggi,
+        margin=dict(l=10, r=10, t=50 if judul else 20, b=10),
+        font=dict(family=FONT_GRAFIK, color="#10261E"), legend_title_text="",
+    )
+    fig.update_xaxes(title=None)
+    fig.update_yaxes(gridcolor="#E1EFE7", title=None)
+    return fig
+
+
+def badge(status):
+    kelas = "na" if status == "n/a" else status
+    return f'<span class="badge {kelas}">{html.escape(ak.STATUS_LABEL[status])}</span>'
+
+
+def kartu_rasio(r):
+    catatan = f'<div class="rumus">{html.escape(r["catatan"])}</div>' if r["catatan"] else ""
+    return (
+        f'<div class="rasio"><div class="nama">{html.escape(r["nama"])}</div>'
+        f'<div class="nilai">{html.escape(ak.fmt_rasio(r))}</div>{badge(r["status"])}'
+        f'<div class="rumus">{html.escape(r["makna"])}<br>{html.escape(r["rumus"])} · Patokan: {html.escape(r["patokan"])}</div>'
+        f"{catatan}</div>"
+    )
+
+
+def tab_rasio(an):
+    st.caption("Rasio dihitung dari saldo akhir seluruh jurnal aktif. Patokan bersifat umum, bukan standar mutlak.")
+    for kelompok in ("Profitabilitas", "Likuiditas", "Struktur Modal"):
+        st.markdown(f"**{kelompok}**")
+        item = [r for r in an["rasio"] if r["kelompok"] == kelompok]
+        for kol, r in zip(st.columns(3), item):
+            kol.markdown(kartu_rasio(r), unsafe_allow_html=True)
+    with st.expander("Dasar perhitungan"):
+        st.dataframe(
+            pd.DataFrame([(k, ak.fmt_angka(v)) for k, v in an["dasar"]], columns=["Komponen", "Nilai (Rp)"]),
+            hide_index=True,
+        )
+        st.caption("Aset lancar ditentukan dari nama akun (peralatan, gedung, kendaraan, dan sejenisnya dianggap tidak lancar). Seluruh kewajiban dianggap jangka pendek.")
+
+
+def tab_komposisi_tren(js, cjs, an):
+    # --- Komposisi beban
+    st.markdown("**Komposisi beban**")
+    beban = [b for b in an["komposisi_beban"] if b["jumlah"] > 0]
+    if not beban:
+        st.info("Belum ada beban tercatat.")
+    else:
+        kiri, kanan = st.columns([1, 1])
+        df_b = pd.DataFrame(beban)
+        fig = px.pie(df_b, names="akun", values="jumlah", hole=0.55, color_discrete_sequence=HIJAU)
+        kiri.plotly_chart(tata_grafik(fig, "Porsi tiap akun beban", 340))
+        tabel = pd.DataFrame({
+            "Akun": df_b["akun"],
+            "Jumlah (Rp)": df_b["jumlah"].map(ak.fmt_angka),
+            "Persen": df_b["persen"].map(ak.fmt_persen),
+        })
+        kanan.dataframe(tabel, hide_index=True)
+
+    # --- Mutasi debit vs kredit
+    st.markdown("**Mutasi debit vs kredit per akun**")
+    mutasi = hitung_mutasi(js, cjs)
+    panjang = mutasi.melt(id_vars="Akun", value_vars=["Debit", "Kredit"], var_name="Sisi", value_name="Jumlah")
+    fig = px.bar(
+        panjang, x="Akun", y="Jumlah", color="Sisi", barmode="group",
+        color_discrete_map={"Debit": "#047857", "Kredit": "#6EE7B7"},
+    )
+    st.plotly_chart(tata_grafik(fig, None, 360))
+    st.dataframe(
+        mutasi.style.format({"Debit": ak.fmt_angka, "Kredit": ak.fmt_angka, "Selisih (D-K)": ak.fmt_angka}),
+        hide_index=True,
+    )
+
+    # --- Tren
+    st.markdown("**Pergerakan pendapatan, beban, dan laba**")
+    frek = st.radio("Periode", ["Harian", "Mingguan", "Bulanan"], horizontal=True, key="tren_frek")
+    tren = hitung_tren(js, cjs, frek)
+    if tren.empty:
+        st.info("Belum ada pendapatan atau beban pada jurnal.")
+        return
+    panjang = tren.melt(id_vars="Periode", value_vars=["Pendapatan", "Beban", "Laba"], var_name="Seri", value_name="Jumlah")
+    warna = {"Pendapatan": "#047857", "Beban": "#7C8F86", "Laba": "#34D399"}
+    if len(tren) <= 1:
+        fig = px.bar(panjang, x="Periode", y="Jumlah", color="Seri", barmode="group", color_discrete_map=warna)
+    else:
+        fig = px.line(panjang, x="Periode", y="Jumlah", color="Seri", symbol="Seri", markers=True, color_discrete_map=warna)
+    st.plotly_chart(tata_grafik(fig, None, 360))
+    st.dataframe(
+        tren.style.format({k: ak.fmt_angka for k in ["Pendapatan", "Beban", "Laba", "Laba Kumulatif"]}),
+        hide_index=True,
+    )
+
+
+def tab_diagnostik(js, cjs, jurnal):
+    cek = hitung_pemeriksaan(js, cjs)
+    st.markdown("**Diagnostik akuntansi**")
+    for level, teks in daftar_cek(cek):
+        kartu_cek(level, teks)
+
+    menyimpang = [r for r in cek["indikator"] if r["perhatian"]]
+    if menyimpang:
+        st.markdown("**Akun dengan saldo menyimpang dari saldo normal**")
+        st.dataframe(
+            pd.DataFrame([
+                {"Akun": r["akun"], "Kategori": ak.label_kategori(r["kategori"]), "Saldo normal": r["normal"].capitalize(),
+                 "Saldo (Rp)": ak.fmt_angka(r["saldo"]), "Catatan": r["catatan"]}
+                for r in menyimpang
+            ]),
+            hide_index=True,
+        )
+
+    st.markdown("### 🗒️ Ringkasan narasi")
+    narasi = hitung_narasi(js, cjs)
+    with st.container(border=True):
+        for sub, poin in narasi:
+            st.markdown(f"**{sub}**")
+            for p in poin:
+                st.markdown(f"- {p}")
+    st.download_button(
+        "📄 Unduh ringkasan (.txt)",
+        data=ak.narasi_ke_teks(narasi).encode("utf-8"),
+        file_name=f"analisis_{st.session_state.user['username']}_{datetime.now().strftime('%Y%m%d')}.txt",
+        mime="text/plain",
+        type="primary",
+    )
+
+
+def halaman_analisis(U):
+    judul("📈", "Analisis keuangan", "Rasio, komposisi beban, tren, dan diagnostik dari jurnal aktif, dihitung Python.")
+    jurnal = U["jurnal"]
+    if not jurnal:
+        kosong("Analisis keuangan muncul setelah ada transaksi di Jurnal Umum.")
+        return
+
+    js, cjs = snap(U)
+    an = hitung_analisis(js, cjs)
+    lap = an["lap"]
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Pendapatan", ak.rp(lap["total_pendapatan"]))
+    m2.metric("Beban", ak.rp(lap["total_beban"]))
+    m3.metric("Laba (rugi) bersih", ak.rp(lap["laba_bersih"]))
+    m4.metric("Total aset", ak.rp(lap["total_aset"]))
+
+    t1, t2, t3 = st.tabs(["📊 Rasio keuangan", "🥧 Komposisi & tren", "🩺 Diagnostik & narasi"])
+    with t1:
+        tab_rasio(an)
+    with t2:
+        tab_komposisi_tren(js, cjs, an)
+    with t3:
+        tab_diagnostik(js, cjs, jurnal)
+
+
+# ---------------------------------------------------------------------------
 # HALAMAN 7: KELOLA AKUN (COA)
 # ---------------------------------------------------------------------------
 def halaman_akun(U):
@@ -1421,6 +1611,7 @@ HALAMAN = {
     M_BB: halaman_buku_besar,
     M_NS: halaman_neraca,
     M_LAP: halaman_laporan,
+    M_ANALISIS: halaman_analisis,
     M_AKUN: halaman_akun,
     M_CADANGAN: halaman_cadangan,
 }
