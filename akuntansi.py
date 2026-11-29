@@ -930,7 +930,280 @@ def muat_snapshot_csv(isi, daftar_coa_sekarang):
 
 
 # ---------------------------------------------------------------------------
-# 11. EKSPOR EXCEL
+# 11. ANALISIS KEUANGAN (BARU)
+#     Semua angka dihitung PYTHON dari jurnal aktif; tidak ada AI di sini.
+# ---------------------------------------------------------------------------
+# Aset dengan kata berikut dianggap tidak lancar; aset lain dianggap lancar.
+KATA_ASET_TIDAK_LANCAR = (
+    "peralatan", "gedung", "bangunan", "tanah", "kendaraan", "mesin",
+    "inventaris", "akumulasi", "investasi jangka panjang", "hak paten", "goodwill",
+)
+
+STATUS_LABEL = {"baik": "Baik", "cukup": "Cukup", "perhatian": "Perlu perhatian", "n/a": "Tidak tersedia"}
+STATUS_TEKS = {"baik": "tergolong baik", "cukup": "tergolong cukup", "perhatian": "perlu perhatian", "n/a": "belum dapat dinilai"}
+
+
+def _angka_id(nilai, desimal):
+    """1234.5 -> '1.234,5' (format Indonesia)."""
+    teks = f"{nilai:,.{desimal}f}"
+    return teks.replace(",", "\u00a7").replace(".", ",").replace("\u00a7", ".")
+
+
+def fmt_persen(nilai, desimal=1):
+    return "—" if nilai is None else _angka_id(nilai * 100, desimal) + "%"
+
+
+def fmt_kali(nilai, desimal=2):
+    return "—" if nilai is None else _angka_id(nilai, desimal) + "×"
+
+
+def fmt_rasio(r):
+    """Nilai rasio (dict dari analisis_keuangan) -> teks siap tampil."""
+    return fmt_persen(r["nilai"]) if r["satuan"] == "persen" else fmt_kali(r["nilai"])
+
+
+def _status(nilai, baik, cukup, lebih_tinggi_baik=True):
+    if nilai is None:
+        return "n/a"
+    if lebih_tinggi_baik:
+        return "baik" if nilai >= baik else "cukup" if nilai >= cukup else "perhatian"
+    return "baik" if nilai <= baik else "cukup" if nilai <= cukup else "perhatian"
+
+
+def _item(kelompok, nama, nilai, satuan, status, rumus, patokan, makna, catatan=""):
+    return {
+        "kelompok": kelompok, "nama": nama, "nilai": nilai, "satuan": satuan, "status": status,
+        "rumus": rumus, "patokan": patokan, "makna": makna, "catatan": catatan,
+    }
+
+
+def analisis_keuangan(jurnal, coa=None):
+    """
+    Rasio keuangan utama + komposisi beban dari saldo akhir jurnal aktif.
+    Return dict: lap, rasio (list), dasar (list label-nilai), komposisi_beban (list),
+    periode (awal, akhir) atau None, jumlah_transaksi.
+    """
+    coa = _coa(coa)
+    lap = laporan_keuangan(jurnal, coa)
+    pend, beban, laba = lap["total_pendapatan"], lap["total_beban"], lap["laba_bersih"]
+    aset, kew, eku = lap["total_aset"], lap["total_liabilitas"], lap["ekuitas_akhir"]
+
+    aset_lancar = sum(
+        v for a, v in lap["aset"].items() if not any(k in a.lower() for k in KATA_ASET_TIDAK_LANCAR)
+    )
+    kas = sum(v for a, v in lap["aset"].items() if a.lower().startswith("kas") or "bank" in a.lower())
+
+    rasio = []
+    # --- Profitabilitas
+    if pend > 0:
+        npm, rb = laba / pend, beban / pend
+        cat = ""
+        s_npm, s_rb = _status(npm, 0.10, 0.0), _status(rb, 0.80, 1.0, lebih_tinggi_baik=False)
+    else:
+        npm = rb = None
+        s_npm = s_rb = "n/a"
+        cat = "Belum ada pendapatan tercatat."
+    rasio.append(_item("Profitabilitas", "Net Profit Margin", npm, "persen", s_npm,
+                       "Laba bersih ÷ Pendapatan", "Baik ≥ 10%, cukup ≥ 0%",
+                       "Porsi laba dari setiap rupiah pendapatan.", cat))
+    if aset > 0:
+        roa, s_roa, cat = laba / aset, _status(laba / aset, 0.05, 0.0), ""
+    else:
+        roa, s_roa, cat = None, "n/a", "Total aset nol atau negatif."
+    rasio.append(_item("Profitabilitas", "Return on Assets (ROA)", roa, "persen", s_roa,
+                       "Laba bersih ÷ Total aset", "Baik ≥ 5%, cukup ≥ 0%",
+                       "Kemampuan aset menghasilkan laba (memakai saldo aset akhir).", cat))
+    rasio.append(_item("Profitabilitas", "Rasio Beban terhadap Pendapatan", rb, "persen", s_rb,
+                       "Total beban ÷ Pendapatan", "Baik ≤ 80%, cukup ≤ 100%",
+                       "Semakin kecil, semakin besar ruang laba.",
+                       "" if pend > 0 else "Belum ada pendapatan tercatat."))
+
+    # --- Likuiditas
+    if kew > 0:
+        cur, cas = aset_lancar / kew, kas / kew
+        s_cur, s_cas = _status(cur, 1.5, 1.0), _status(cas, 0.5, 0.2)
+        cat = ""
+    else:
+        cur = cas = None
+        s_cur = "baik" if aset_lancar > 0 else "n/a"
+        s_cas = "baik" if kas > 0 else "n/a"
+        cat = "Belum ada kewajiban tercatat, sehingga tidak ada tekanan likuiditas."
+    rasio.append(_item("Likuiditas", "Current Ratio", cur, "kali", s_cur,
+                       "Aset lancar ÷ Kewajiban", "Baik ≥ 1,5×, cukup ≥ 1×",
+                       "Kemampuan aset lancar menutup seluruh kewajiban (dianggap jangka pendek).", cat))
+    rasio.append(_item("Likuiditas", "Cash Ratio", cas, "kali", s_cas,
+                       "Kas & bank ÷ Kewajiban", "Baik ≥ 0,5×, cukup ≥ 0,2×",
+                       "Kemampuan kas membayar kewajiban seketika.", cat))
+
+    # --- Struktur modal
+    if eku > 0:
+        der, s_der, cat = kew / eku, _status(kew / eku, 1.0, 2.0, lebih_tinggi_baik=False), ""
+    else:
+        der, s_der = None, ("perhatian" if kew > 0 else "n/a")
+        cat = "Ekuitas nol atau negatif, rasio tidak bermakna."
+    rasio.append(_item("Struktur Modal", "Debt-to-Equity (DER)", der, "kali", s_der,
+                       "Total kewajiban ÷ Ekuitas", "Baik ≤ 1×, cukup ≤ 2×",
+                       "Seberapa besar usaha dibiayai utang dibanding modal sendiri.", cat))
+    if aset > 0:
+        dar, s_dar, cat = kew / aset, _status(kew / aset, 0.5, 0.7, lebih_tinggi_baik=False), ""
+    else:
+        dar, s_dar, cat = None, "n/a", "Total aset nol atau negatif."
+    rasio.append(_item("Struktur Modal", "Debt-to-Assets (DAR)", dar, "persen", s_dar,
+                       "Total kewajiban ÷ Total aset", "Baik ≤ 50%, cukup ≤ 70%",
+                       "Porsi aset yang dibiayai oleh kewajiban.", cat))
+
+    komposisi = sorted(
+        ({"akun": a, "jumlah": v, "persen": (v / beban if beban > 0 else 0.0)} for a, v in lap["beban"].items()),
+        key=lambda x: -x["jumlah"],
+    )
+    tgl = [t["tanggal"] for t in jurnal]
+    return {
+        "lap": lap,
+        "rasio": rasio,
+        "dasar": [
+            ("Pendapatan", pend), ("Beban", beban), ("Laba (rugi) bersih", laba),
+            ("Total aset", aset), ("Aset lancar", aset_lancar), ("Kas & bank", kas),
+            ("Total kewajiban", kew), ("Ekuitas akhir", eku),
+        ],
+        "komposisi_beban": komposisi,
+        "periode": (min(tgl), max(tgl)) if tgl else None,
+        "jumlah_transaksi": len(jurnal),
+    }
+
+
+def mutasi_per_akun(jurnal, coa=None):
+    """Total mutasi debit vs kredit tiap akun yang dipakai."""
+    coa = _coa(coa)
+    df = jurnal_ke_df(jurnal)
+    baris = []
+    for akun in akun_terpakai(jurnal, coa):
+        d = int(df.loc[df["Akun"] == akun, "Debit"].sum())
+        k = int(df.loc[df["Akun"] == akun, "Kredit"].sum())
+        baris.append({"Akun": akun, "Kategori": coa[akun][0], "Debit": d, "Kredit": k, "Selisih (D-K)": d - k})
+    return pd.DataFrame(baris, columns=["Akun", "Kategori", "Debit", "Kredit", "Selisih (D-K)"])
+
+
+def tren_periode(jurnal, coa=None, frekuensi="Harian"):
+    """
+    Pendapatan, beban, dan laba per periode (Harian / Mingguan / Bulanan).
+    Pendapatan = kredit - debit; beban = debit - kredit, sehingga akun pengurang ikut benar.
+    """
+    coa = _coa(coa)
+    kolom = ["Periode", "Pendapatan", "Beban", "Laba", "Laba Kumulatif"]
+    df = jurnal_ke_df(jurnal)
+    if df.empty:
+        return pd.DataFrame(columns=kolom)
+    df["Kategori"] = df["Akun"].map(lambda a: coa[a][0])
+    df = df[df["Kategori"].isin(["Pendapatan", "Beban"])].copy()
+    if df.empty:
+        return pd.DataFrame(columns=kolom)
+    df["Nilai"] = [
+        (k - d) if kat == "Pendapatan" else (d - k)
+        for d, k, kat in zip(df["Debit"], df["Kredit"], df["Kategori"])
+    ]
+    tgl = pd.to_datetime(df["Tanggal"])
+    if frekuensi == "Bulanan":
+        df["Periode"] = tgl.dt.strftime("%Y-%m")
+    elif frekuensi == "Mingguan":
+        df["Periode"] = "Mgg " + (tgl - pd.to_timedelta(tgl.dt.weekday, unit="D")).dt.strftime("%Y-%m-%d")
+    else:
+        df["Periode"] = tgl.dt.strftime("%Y-%m-%d")
+    pv = df.pivot_table(index="Periode", columns="Kategori", values="Nilai", aggfunc="sum", fill_value=0).sort_index()
+    for k in ("Pendapatan", "Beban"):
+        if k not in pv:
+            pv[k] = 0
+    out = pd.DataFrame({
+        "Periode": pv.index,
+        "Pendapatan": pv["Pendapatan"].astype(int).values,
+        "Beban": pv["Beban"].astype(int).values,
+    })
+    out["Laba"] = out["Pendapatan"] - out["Beban"]
+    out["Laba Kumulatif"] = out["Laba"].cumsum()
+    return out.reset_index(drop=True)
+
+
+def narasi_analisis(jurnal, coa=None, analisis=None, cek=None):
+    """
+    Ringkasan analisis berbasis aturan (bukan AI) yang siap dipakai untuk diskusi/presentasi.
+    Return: list of (judul, [poin, ...]).
+    """
+    coa = _coa(coa)
+    an = analisis or analisis_keuangan(jurnal, coa)
+    cek = cek or pemeriksaan_keseimbangan(jurnal, coa)
+    lap = an["lap"]
+    pend, beban, laba = lap["total_pendapatan"], lap["total_beban"], lap["laba_bersih"]
+    bagian = []
+
+    awal, akhir = an["periode"] if an["periode"] else ("-", "-")
+    rentang = f"pada {awal}" if awal == akhir else f"pada {awal} s.d. {akhir}"
+    bagian.append(("Ikhtisar", [
+        f"Data mencakup {an['jumlah_transaksi']} transaksi {rentang}.",
+        f"Pendapatan {rp(pend)} dan beban {rp(beban)}, sehingga usaha mencatat "
+        f"{'laba' if laba >= 0 else 'rugi'} bersih {rp(abs(laba))}.",
+        f"Total aset {rp(lap['total_aset'])}, kewajiban {rp(lap['total_liabilitas'])}, "
+        f"dan ekuitas akhir {rp(lap['ekuitas_akhir'])}.",
+    ]))
+
+    for kelompok in ("Profitabilitas", "Likuiditas", "Struktur Modal"):
+        poin = []
+        for r in an["rasio"]:
+            if r["kelompok"] != kelompok:
+                continue
+            if r["nilai"] is None and r["status"] == "n/a":
+                poin.append(f"{r['nama']}: {r['catatan'] or 'belum dapat dihitung.'}")
+            elif r["nilai"] is None:
+                poin.append(f"{r['nama']}: {STATUS_TEKS[r['status']]}. {r['catatan']}")
+            else:
+                poin.append(f"{r['nama']} {fmt_rasio(r)} {STATUS_TEKS[r['status']]} (patokan: {r['patokan']}). {r['makna']}")
+        bagian.append((kelompok, poin))
+
+    poin = []
+    if an["komposisi_beban"] and beban > 0:
+        top = an["komposisi_beban"][0]
+        poin.append(f"Beban terbesar adalah {top['akun']} sebesar {rp(top['jumlah'])} ({fmt_persen(top['persen'])} dari total beban).")
+        if top["persen"] >= 0.5:
+            poin.append("Beban terkonsentrasi pada satu akun; tinjau apakah porsinya wajar.")
+        if len(an["komposisi_beban"]) > 1:
+            kedua = an["komposisi_beban"][1]
+            poin.append(f"Terbesar kedua: {kedua['akun']} ({fmt_persen(kedua['persen'])}).")
+    else:
+        poin.append("Belum ada beban tercatat.")
+    bagian.append(("Komposisi beban", poin))
+
+    poin = []
+    if cek["jurnal_seimbang"] and cek["persamaan_seimbang"] and not cek["jumlah_perhatian"]:
+        poin.append("Semua pemeriksaan keseimbangan lolos: setiap transaksi seimbang dan Aset = Liabilitas + Ekuitas.")
+    else:
+        if cek["transaksi_tidak_seimbang"]:
+            poin.append("Transaksi tidak seimbang: no. " + ", ".join(str(n) for n in cek["transaksi_tidak_seimbang"]) + ".")
+        if not cek["persamaan_seimbang"]:
+            poin.append(f"Persamaan akuntansi tidak seimbang (selisih {rp(abs(cek['selisih_persamaan']))}).")
+        for r in cek["indikator"]:
+            if r["perhatian"]:
+                poin.append(f"{r['akun']} bersaldo {rp(r['saldo'])}, berlawanan dengan saldo normal. {r['catatan']}")
+    poin += cek["info"]
+    bagian.append(("Diagnostik akuntansi", poin))
+
+    bagian.append(("Catatan", [
+        "Rasio dihitung dari saldo akhir seluruh jurnal yang diinput, bukan rata-rata periode.",
+        "Aset lancar ditentukan dari nama akun dan seluruh kewajiban dianggap jangka pendek.",
+        "Patokan bersifat umum; sesuaikan dengan jenis usaha dan pembanding industri.",
+    ]))
+    return bagian
+
+
+def narasi_ke_teks(narasi, judul="Ringkasan Analisis Keuangan"):
+    """Narasi -> teks polos (untuk diunduh)."""
+    baris = [judul, "=" * len(judul), ""]
+    for sub, poin in narasi:
+        baris.append(sub.upper())
+        baris += [f"- {p}" for p in poin]
+        baris.append("")
+    return "\n".join(baris)
+
+
+# ---------------------------------------------------------------------------
+# 12. EKSPOR EXCEL
 # ---------------------------------------------------------------------------
 def ke_excel(jurnal, coa=None):
     """Semua hasil (jurnal, buku besar, neraca saldo, laporan) -> file Excel (bytes)."""
@@ -955,6 +1228,18 @@ def ke_excel(jurnal, coa=None):
         pd.DataFrame(baris_posisi_keuangan(lap), columns=["Pos", "Jumlah"]).to_excel(
             penulis, sheet_name="Posisi Keuangan", index=False
         )
+        an = analisis_keuangan(jurnal, coa)
+        pd.DataFrame(
+            [{"Kelompok": r["kelompok"], "Rasio": r["nama"], "Nilai": fmt_rasio(r),
+              "Status": STATUS_LABEL[r["status"]], "Rumus": r["rumus"], "Patokan": r["patokan"]}
+             for r in an["rasio"]],
+            columns=["Kelompok", "Rasio", "Nilai", "Status", "Rumus", "Patokan"],
+        ).to_excel(penulis, sheet_name="Analisis Rasio", index=False)
+        pd.DataFrame(
+            [{"Akun": k["akun"], "Jumlah": k["jumlah"], "Persen": fmt_persen(k["persen"])}
+             for k in an["komposisi_beban"]],
+            columns=["Akun", "Jumlah", "Persen"],
+        ).to_excel(penulis, sheet_name="Komposisi Beban", index=False)
 
         for ws in penulis.book.worksheets:
             for kolom in ws.columns:
